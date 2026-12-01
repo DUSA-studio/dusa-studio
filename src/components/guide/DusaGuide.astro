@@ -165,7 +165,7 @@ const POSES = ['look', 'fly', 'point', 'down', 'up', 'wave'];
       <span class="dzg__mark dzg__mark--lg" aria-hidden="true"></span>
     </button>
     <script type="application/json" id="dz-guide-data" set:html={data}></script>
-    <script is:inline src="/js/guide.v3.js" defer></script>
+    <script is:inline src={`/js/guide.v3.js?v=${Date.now().toString(36)}`} defer></script>
   </>
 )}
 

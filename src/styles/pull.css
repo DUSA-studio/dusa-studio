@@ -1,0 +1,14 @@
+/* ============================================================
+   THE PULL: a button warms up as the cursor gets close.
+   The strands and arcs are drawn by /js/pull.v1.js on a canvas;
+   this is the part the button does itself. --heat runs 0 to 1 and
+   --heat-rgb moves from cool mist, through mint, to white-hot.
+   The attribute is only on a button while the cursor is in range.
+   ============================================================ */
+[data-pull-live] {
+  filter:
+    drop-shadow(0 0 calc(var(--heat, 0) * 20px) rgba(var(--heat-rgb, 78, 216, 194), calc(0.2 + var(--heat, 0) * 0.65)))
+    brightness(calc(1 + var(--heat, 0) * 0.05)) !important;
+  scale: calc(1 + var(--heat, 0) * 0.025);
+}
+@media (prefers-reduced-motion: reduce) { [data-pull-live] { filter: none !important; scale: none; } }

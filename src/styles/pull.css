@@ -1,6 +1,6 @@
 /* ============================================================
    THE PULL: a button warms up as the cursor gets close.
-   The strands and arcs are drawn by /js/pull.v1.js on a canvas;
+   The glass arc is drawn by /js/pull.v2.js on a canvas;
    this is the part the button does itself. --heat runs 0 to 1 and
    --heat-rgb moves from cool mist, through mint, to white-hot.
    The attribute is only on a button while the cursor is in range.

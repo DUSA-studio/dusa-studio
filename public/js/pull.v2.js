@@ -1,4 +1,4 @@
-/* pull.v1.js — "the pull".
+/* pull.v2.js — "the pull".
    The next best thing to press reaches for your cursor, and the closer you
    get the stronger the connection. Three versions, so it changes down the page:
      arc   electricity held inside frosted glass: a tapered glass filament grows

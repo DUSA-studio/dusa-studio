@@ -4,7 +4,7 @@
  * It lives in the bottom-right corner, looks around, and when the visitor goes quiet it
  * flies to the most useful thing in view, points at it and says one short,
  * industry-aware line. Click it and it asks what you want to fix, then shows
- * you where that lives on the platform. Behaviour: /js/guide.v2.js.
+ * you where that lives on the platform. Behaviour: /js/guide.v3.js.
  * English pages only until a locale's dictionary carries a `guide` block.
  *
  * Art: Higgsfield renders (Apple-style glass, seven 3D poses) with the real
@@ -165,7 +165,7 @@ const POSES = ['look', 'fly', 'point', 'down', 'up', 'wave'];
       <span class="dzg__mark dzg__mark--lg" aria-hidden="true"></span>
     </button>
     <script type="application/json" id="dz-guide-data" set:html={data}></script>
-    <script is:inline src="/js/guide.v2.js" defer></script>
+    <script is:inline src="/js/guide.v3.js" defer></script>
   </>
 )}
 

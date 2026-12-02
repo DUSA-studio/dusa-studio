@@ -482,15 +482,49 @@
       }
       lctx.clearRect(0, 0, w, canvasH);
       var light = document.documentElement.getAttribute('data-theme') === 'light';
-      var rgb = light ? '26, 58, 92' : '78, 216, 194';
+      // v5: the web is electricity, the same white spark the buttons throw.
+      // A soft blue halo with a white-hot core; it idles between the apps and
+      // turns into arcs that pull them down into the phone as you scroll.
+      var halo = light ? '30, 104, 170' : '143, 200, 232';
       var TH = 250; // max distance for app-to-app threads
+      var time = now / 1000, hold = Math.floor(time * 7);
+      lctx.lineJoin = 'round'; lctx.lineCap = 'round';
+
+      // One filament: a line that writhes slowly and kinks now and then.
+      // Leaves the path open on lctx so it can be stroked twice (halo, core).
+      function filament(x0, y0, x1, y1, seed, amp, seg, keep) {
+        var fdx = x1 - x0, fdy = y1 - y0, len = Math.sqrt(fdx * fdx + fdy * fdy) || 1;
+        var nx = -fdy / len, ny = fdx / len, n = Math.max(3, Math.min(22, Math.round(len / seg))), pts = keep ? [] : null;
+        lctx.beginPath(); lctx.moveTo(x0, y0);
+        if (pts) pts.push(x0, y0);
+        for (var k = 1; k <= n; k++) {
+          var t = k / n, env = Math.sin(Math.PI * t);
+          var hsh = Math.sin(seed * 13.7 + k * 78.233 + hold * 37.719) * 43758.5453;
+          var off = env * amp * (0.6 * Math.sin(t * 5 + time * 2.2 + seed) + 0.25 * Math.sin(t * 11 - time * 3.1 + seed * 2.3) + 0.4 * (hsh - Math.floor(hsh) - 0.5));
+          var qx = x0 + fdx * t + nx * off, qy = y0 + fdy * t + ny * off;
+          lctx.lineTo(qx, qy);
+          if (pts) pts.push(qx, qy);
+        }
+        return pts;
+      }
+      function along(pts, t) {   // a point part-way along a filament
+        var n = pts.length / 2 - 1, f = Math.max(0, Math.min(0.9999, t)) * n, k = Math.floor(f), u = f - k;
+        return [pts[k * 2] + (pts[k * 2 + 2] - pts[k * 2]) * u, pts[k * 2 + 1] + (pts[k * 2 + 3] - pts[k * 2 + 1]) * u];
+      }
+      function spark(x, y, r, al) {   // a small point of white light
+        lctx.fillStyle = 'rgba(' + halo + ', ' + (al * 0.4).toFixed(3) + ')';
+        lctx.beginPath(); lctx.arc(x, y, r * 2.6, 0, 6.2832); lctx.fill();
+        lctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(1, al).toFixed(3) + ')';
+        lctx.beginPath(); lctx.arc(x, y, r, 0, 6.2832); lctx.fill();
+      }
 
       var glow = 0, ecSum = 0;
       for (var a = 0; a < items.length; a++) {
         var A = items[a];
         ecSum += A.ec || 0;
-        // Thread into the phone: drawn from the cube's live position to the
-        // island, stays lit while the cube is absorbed, fades as it lands
+        // Arc into the phone: from the cube's live position to the island.
+        // Stays lit while the cube is pulled in, fades as it lands, and
+        // carries a spark that runs down the arc into the device.
         if (A.ec > 0.03 && A.ec < 0.998 && A.vis > 0.05) {
           var pdx = target.x - A.fx, pdy = target.y - A.fy;
           var pd = Math.sqrt(pdx * pdx + pdy * pdy);
@@ -499,52 +533,83 @@
           var pa = (0.16 + 0.6 * near * near) * Math.min(1, A.ec * 2.2) * Math.min(1, A.vis * 2.4) * land * fm * hum;
           if (pa > 0.02) {
             glow += pa;
-            lctx.strokeStyle = 'rgba(' + rgb + ', ' + (pa * 0.35).toFixed(3) + ')';
-            lctx.lineWidth = 2.8;
-            lctx.beginPath();
-            lctx.moveTo(A.fx, A.fy);
-            lctx.lineTo(target.x, target.y);
+            var ppts = filament(A.fx, A.fy, target.x, target.y, a * 1.7 + 3, Math.min(20, pd * 0.06), 26, true);
+            lctx.strokeStyle = 'rgba(' + halo + ', ' + (pa * (light ? 0.6 : 0.38)).toFixed(3) + ')';
+            lctx.lineWidth = light ? 3 : 3.6;
             lctx.stroke();
-            lctx.strokeStyle = 'rgba(' + rgb + ', ' + Math.min(0.75, pa).toFixed(3) + ')';
-            lctx.lineWidth = 0.9;
-            lctx.beginPath();
-            lctx.moveTo(A.fx, A.fy);
-            lctx.lineTo(target.x, target.y);
+            lctx.strokeStyle = 'rgba(255, 255, 255, ' + Math.min(0.98, pa * (light ? 1.9 : 1.25)).toFixed(3) + ')';
+            lctx.lineWidth = light ? 1.3 : 1.1;
             lctx.stroke();
+            var st = time * 0.85 + a * 0.37; st -= Math.floor(st);
+            var sp = along(ppts, st);
+            spark(sp[0], sp[1], 1.9, Math.min(1, pa * 1.9) * Math.sin(Math.PI * st));
           }
         }
         if (A.op < 0.04) continue;
 
-        // Threads between nearby apps — glow more the closer they get
+        // Filaments between nearby apps: brighter the closer they get
         for (var b = a + 1; b < items.length; b++) {
           var B = items[b];
           if (B.op < 0.04) continue;
           var dx = A.fx - B.fx, dy = A.fy - B.fy;
           var d2 = dx * dx + dy * dy;
           if (d2 > TH * TH) continue;
-          var closeness = 1 - Math.sqrt(d2) / TH;
-          var alpha = closeness * closeness * 0.5 * Math.min(A.op, B.op) * fm * hum;
+          var dist = Math.sqrt(d2), closeness = 1 - dist / TH;
+          var alpha = Math.pow(closeness, 1.35) * 0.85 * Math.min(A.op, B.op) * fm * hum;
           if (alpha < 0.02) continue;
-          lctx.strokeStyle = 'rgba(' + rgb + ', ' + alpha.toFixed(3) + ')';
-          lctx.lineWidth = 0.8 + closeness * 0.9;
-          lctx.beginPath();
-          lctx.moveTo(A.fx, A.fy);
-          lctx.lineTo(B.fx, B.fy);
+          var carries = (a * 7 + b * 13) % 4 === 0;   // one link in four carries a travelling spark
+          var tpts = filament(A.fx, A.fy, B.fx, B.fy, a * 3.1 + b * 0.73, Math.min(9, dist * 0.07), 22, carries);
+          lctx.strokeStyle = 'rgba(' + halo + ', ' + (alpha * (light ? 0.55 : 0.42)).toFixed(3) + ')';
+          lctx.lineWidth = (light ? 2.2 : 2.6) + closeness * 1.6;
           lctx.stroke();
+          lctx.strokeStyle = 'rgba(255, 255, 255, ' + Math.min(0.95, alpha * (light ? 2 : 1.35)).toFixed(3) + ')';
+          lctx.lineWidth = (light ? 1 : 0.8) + closeness * 0.6;
+          lctx.stroke();
+          if (carries) {
+            var tt = time * 0.3 + a * 0.19 + b * 0.07; tt -= Math.floor(tt);
+            var tp = along(tpts, tt);
+            spark(tp[0], tp[1], 1.4, Math.min(1, alpha * 2.4) * Math.sin(Math.PI * tt));
+          }
         }
 
       }
 
-      // Entry point: a soft bloom where the threads meet the device
+      // Entry point: the orb. The same white light the guide sends out and the
+      // buttons throw, sitting where everything is being pulled into the phone.
       var charge = items.length ? ecSum / items.length : 0;
       var bloom = Math.min(0.9, glow * 0.06) + charge * 0.25;
       if (bloom > 0.02) {
-        var gr = lctx.createRadialGradient(target.x, target.y, 0, target.x, target.y, 70);
-        gr.addColorStop(0, 'rgba(' + rgb + ', ' + (bloom * 0.55).toFixed(3) + ')');
-        gr.addColorStop(0.35, 'rgba(' + rgb + ', ' + (bloom * 0.18).toFixed(3) + ')');
-        gr.addColorStop(1, 'rgba(' + rgb + ', 0)');
+        var oy = target.y - 12;   // just clear of the phone's top edge, so the light is seen and not hidden behind the bezel
+        var oa = Math.min(1, bloom * 2.2 + charge * 0.45) * fm, os = 0.9 + Math.min(1, glow * 0.05) * 0.8 + charge * 0.3, tw = 1 + 0.12 * Math.sin(time * 4.2), or = 9 * os * tw;
+        var gr = lctx.createRadialGradient(target.x, oy, 0, target.x, oy, or * 5);
+        gr.addColorStop(0, 'rgba(' + halo + ', ' + (oa * 0.6).toFixed(3) + ')');
+        gr.addColorStop(0.45, 'rgba(78, 216, 194, ' + (oa * 0.2).toFixed(3) + ')');
+        gr.addColorStop(1, 'rgba(78, 216, 194, 0)');
         lctx.fillStyle = gr;
-        lctx.fillRect(target.x - 70, target.y - 70, 140, 140);
+        lctx.beginPath(); lctx.arc(target.x, oy, or * 5, 0, 6.2832); lctx.fill();
+        // it rings while apps are still on their way in
+        if (charge > 0.03 && charge < 0.97) {
+          for (var rg = 0; rg < 2; rg++) {
+            var rq = time / 1.7 + rg * 0.5; rq -= Math.floor(rq);
+            lctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.7 * (1 - rq) * oa).toFixed(3) + ')';
+            lctx.lineWidth = 1.6;
+            lctx.beginPath(); lctx.arc(target.x, oy, or + 30 * rq * os, 0, 6.2832); lctx.stroke();
+          }
+        }
+        gr = lctx.createRadialGradient(target.x, oy, 0, target.x, oy, or);
+        gr.addColorStop(0, 'rgba(255, 255, 255, ' + oa.toFixed(3) + ')');
+        gr.addColorStop(0.42, 'rgba(255, 255, 255, ' + oa.toFixed(3) + ')');
+        gr.addColorStop(0.7, 'rgba(255, 255, 255, ' + (oa * 0.7).toFixed(3) + ')');
+        gr.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        lctx.fillStyle = gr;
+        lctx.beginPath(); lctx.arc(target.x, oy, or, 0, 6.2832); lctx.fill();
+        var fl = 18 * os * tw;
+        var fh = lctx.createLinearGradient(target.x - fl, 0, target.x + fl, 0);
+        fh.addColorStop(0, 'rgba(255, 255, 255, 0)'); fh.addColorStop(0.5, 'rgba(255, 255, 255, ' + oa.toFixed(3) + ')'); fh.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        lctx.fillStyle = fh; lctx.fillRect(target.x - fl, oy - 1, fl * 2, 2);
+        var fv = lctx.createLinearGradient(0, oy - fl, 0, oy + fl);
+        fv.addColorStop(0, 'rgba(255, 255, 255, 0)'); fv.addColorStop(0.5, 'rgba(255, 255, 255, ' + oa.toFixed(3) + ')'); fv.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        lctx.fillStyle = fv; lctx.fillRect(target.x - 1, oy - fl, 2, fl * 2);
       }
       if (phoneEl) {
         var cq = Math.round(Math.min(1, charge * 1.05) * 50) / 50;

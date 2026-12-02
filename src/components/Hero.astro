@@ -1828,11 +1828,12 @@ const notifJson = JSON.stringify(notifTranslations);
     height: 100%;
     z-index: 1;
     pointer-events: auto;
-    /* The field starts under the nav, but cubes used to drift above it and sit
-       behind the (transparent at top) nav links. The mask clips that overflow
-       and fades the top edge in. */
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 48px);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 48px);
+    /* The field starts under the nav, and cubes that drift above it would sit
+       behind the (transparent at top) nav links, so the TOP edge is clipped.
+       Only the top: a mask here also cut the cubes off along the bottom edge
+       as they travel down into the phone on scroll. The negative insets leave
+       the sides and bottom open. */
+    clip-path: inset(0 -100vmax -400vh -100vmax);
   }
 
   /* Soft dark pool behind the copy so it stays readable over the globe */
@@ -2737,7 +2738,7 @@ const notifJson = JSON.stringify(notifTranslations);
      rim, dynamic island, lock-screen clock, glass widget and glass
      notification banners on a DUSA wallpaper. Declared last so it wins
      over the older device rules above; sizes still come from them.
-     --ifield-charge (0..1) is set by integration-field.v6.js as the apps
+     --ifield-charge (0..1) is set by integration-field.v7.js as the apps
      pour in: the island and the wallpaper light up as everything connects.
      ════════════════════════════════════════════════════════════════ */
   .hero__phone {
@@ -3404,7 +3405,7 @@ const notifJson = JSON.stringify(notifTranslations);
 </style>
 
 <script src="/js/water-ripple.v3.js" defer></script>
-<script src="/js/integration-field.v6.js" defer></script>
+<script src="/js/integration-field.v7.js" defer></script>
 
 <script>
   // Live clock for phone mockup

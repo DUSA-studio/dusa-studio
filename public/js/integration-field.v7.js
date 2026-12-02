@@ -555,8 +555,10 @@
           var near = 1 - Math.min(1, pd / (canvasH * 0.75));
           var land = A.ec < 0.9 ? 1 : (1 - (A.ec - 0.9) / 0.098);
           var pa = (0.16 + 0.6 * near * near) * Math.min(1, A.ec * 2.2) * Math.min(1, A.vis * 2.4) * land * fm * hum;
-          if (pa > 0.02 && pd > A.rr + 8) {
-            glow += pa;
+          if (pa > 0.02) glow += pa;
+          // Every app is pulled in, but only some carry a visible arc: forty
+          // arcs at once buried the headline they pass over on the way down.
+          if (pa > 0.02 && pd > A.rr + 8 && a % (w < 900 ? 4 : 3) === 0) {
             var ppts = filament(A.fx + pdx / pd * A.rr, A.fy + pdy / pd * A.rr, target.x, target.y, a * 1.7 + 3, Math.min(18, pd * 0.05), 30, 0.35);
             strokeBoth(pa * (light ? 0.6 : 0.38), light ? 3 : 3.6, Math.min(0.98, pa * (light ? 1.9 : 1.25)), light ? 1.3 : 1.1, 0);
             var st = time * 0.85 + a * 0.37; st -= Math.floor(st);

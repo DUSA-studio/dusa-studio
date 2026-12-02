@@ -483,28 +483,35 @@
       lctx.clearRect(0, 0, w, canvasH);
       var light = document.documentElement.getAttribute('data-theme') === 'light';
       // v5: the web is electricity, the same white spark the buttons throw.
-      // A soft blue halo with a white-hot core; it idles between the apps and
-      // turns into arcs that pull them down into the phone as you scroll.
+      // A soft blue halo with a white-hot core. At rest it is a quiet web:
+      // each app holds a few clean links to its nearest neighbours. Select an
+      // app and the electricity around it comes alive: its links brighten and
+      // thicken, sparks run into it, a ring of charge wraps it, and the rest
+      // of the web dims so the eye goes there. On scroll the same arcs pull
+      // every app down into the phone.
       var halo = light ? '30, 104, 170' : '143, 200, 232';
-      var TH = 250; // max distance for app-to-app threads
+      var TH = 250;      // reach of an idle link
+      var TH_HOT = 380;  // a selected app reaches further
       var time = now / 1000, hold = Math.floor(time * 7);
       lctx.lineJoin = 'round'; lctx.lineCap = 'round';
 
-      // One filament: a line that writhes slowly and kinks now and then.
-      // Leaves the path open on lctx so it can be stroked twice (halo, core).
-      function filament(x0, y0, x1, y1, seed, amp, seg, keep) {
+      // One filament, drawn as a smooth curve. `energy` (0..1) is how alive it
+      // is: more sway, sharper kinks, quicker movement. Leaves the path open on
+      // lctx so it can be stroked twice (halo, then core). Returns its points.
+      function filament(x0, y0, x1, y1, seed, amp, seg, energy) {
         var fdx = x1 - x0, fdy = y1 - y0, len = Math.sqrt(fdx * fdx + fdy * fdy) || 1;
-        var nx = -fdy / len, ny = fdx / len, n = Math.max(3, Math.min(22, Math.round(len / seg))), pts = keep ? [] : null;
-        lctx.beginPath(); lctx.moveTo(x0, y0);
-        if (pts) pts.push(x0, y0);
-        for (var k = 1; k <= n; k++) {
+        var nx = -fdy / len, ny = fdx / len, n = Math.max(4, Math.min(22, Math.round(len / seg))), pts = [x0, y0];
+        var kink = 0.14 + 0.5 * energy, sp = 1 + 1.6 * energy, am = amp * (1 + 0.7 * energy), k;
+        for (k = 1; k < n; k++) {
           var t = k / n, env = Math.sin(Math.PI * t);
           var hsh = Math.sin(seed * 13.7 + k * 78.233 + hold * 37.719) * 43758.5453;
-          var off = env * amp * (0.6 * Math.sin(t * 5 + time * 2.2 + seed) + 0.25 * Math.sin(t * 11 - time * 3.1 + seed * 2.3) + 0.4 * (hsh - Math.floor(hsh) - 0.5));
-          var qx = x0 + fdx * t + nx * off, qy = y0 + fdy * t + ny * off;
-          lctx.lineTo(qx, qy);
-          if (pts) pts.push(qx, qy);
+          var off = env * am * (0.6 * Math.sin(t * 5 + time * 2.2 * sp + seed) + 0.25 * Math.sin(t * 11 - time * 3.1 * sp + seed * 2.3) + kink * (hsh - Math.floor(hsh) - 0.5));
+          pts.push(x0 + fdx * t + nx * off, y0 + fdy * t + ny * off);
         }
+        pts.push(x1, y1);
+        lctx.beginPath(); lctx.moveTo(x0, y0);
+        for (k = 1; k < n; k++) lctx.quadraticCurveTo(pts[k * 2], pts[k * 2 + 1], (pts[k * 2] + pts[k * 2 + 2]) / 2, (pts[k * 2 + 1] + pts[k * 2 + 3]) / 2);
+        lctx.lineTo(x1, y1);
         return pts;
       }
       function along(pts, t) {   // a point part-way along a filament
@@ -517,61 +524,120 @@
         lctx.fillStyle = 'rgba(255, 255, 255, ' + Math.min(1, al).toFixed(3) + ')';
         lctx.beginPath(); lctx.arc(x, y, r, 0, 6.2832); lctx.fill();
       }
+      function strokeBoth(haloA, haloW, coreA, coreW, glowPx) {
+        if (glowPx > 0.5) { lctx.shadowColor = 'rgba(' + halo + ', ' + Math.min(1, haloA * 2.2).toFixed(3) + ')'; lctx.shadowBlur = glowPx * dpr; }
+        lctx.strokeStyle = 'rgba(' + halo + ', ' + haloA.toFixed(3) + ')'; lctx.lineWidth = haloW; lctx.stroke();
+        if (glowPx > 0.5) lctx.shadowBlur = 0;
+        lctx.strokeStyle = 'rgba(255, 255, 255, ' + coreA.toFixed(3) + ')'; lctx.lineWidth = coreW; lctx.stroke();
+      }
 
-      var glow = 0, ecSum = 0;
-      for (var a = 0; a < items.length; a++) {
-        var A = items[a];
+      // Which app is selected (hovered, or tapped on a phone). `hot` eases in
+      // and out so nothing snaps.
+      var anyHot = 0, glow = 0, ecSum = 0, a, b, A, B;
+      for (a = 0; a < items.length; a++) {
+        A = items[a];
+        A.hot = (A.hot || 0) + ((hoveredItem === A && p < 0.05 ? 1 : 0) - (A.hot || 0)) * Math.min(1, dt * 7);
+        if (A.hot < 0.004) A.hot = 0;
+        if (A.hot > anyHot) anyHot = A.hot;
+        // the visible half-size of the cube right now, so links meet its edge
+        A.rr = A.half * (A.s + (0.12 - A.s) * (A.ec || 0)) * 0.86;
+      }
+
+      for (a = 0; a < items.length; a++) {
+        A = items[a];
         ecSum += A.ec || 0;
-        // Arc into the phone: from the cube's live position to the island.
-        // Stays lit while the cube is pulled in, fades as it lands, and
-        // carries a spark that runs down the arc into the device.
+        // Arc into the phone: from the cube to the island. Stays lit while the
+        // cube is pulled in, fades as it lands, and carries a spark that runs
+        // down the arc into the device.
         if (A.ec > 0.03 && A.ec < 0.998 && A.vis > 0.05) {
           var pdx = target.x - A.fx, pdy = target.y - A.fy;
           var pd = Math.sqrt(pdx * pdx + pdy * pdy);
           var near = 1 - Math.min(1, pd / (canvasH * 0.75));
           var land = A.ec < 0.9 ? 1 : (1 - (A.ec - 0.9) / 0.098);
           var pa = (0.16 + 0.6 * near * near) * Math.min(1, A.ec * 2.2) * Math.min(1, A.vis * 2.4) * land * fm * hum;
-          if (pa > 0.02) {
+          if (pa > 0.02 && pd > A.rr + 8) {
             glow += pa;
-            var ppts = filament(A.fx, A.fy, target.x, target.y, a * 1.7 + 3, Math.min(20, pd * 0.06), 26, true);
-            lctx.strokeStyle = 'rgba(' + halo + ', ' + (pa * (light ? 0.6 : 0.38)).toFixed(3) + ')';
-            lctx.lineWidth = light ? 3 : 3.6;
-            lctx.stroke();
-            lctx.strokeStyle = 'rgba(255, 255, 255, ' + Math.min(0.98, pa * (light ? 1.9 : 1.25)).toFixed(3) + ')';
-            lctx.lineWidth = light ? 1.3 : 1.1;
-            lctx.stroke();
+            var ppts = filament(A.fx + pdx / pd * A.rr, A.fy + pdy / pd * A.rr, target.x, target.y, a * 1.7 + 3, Math.min(18, pd * 0.05), 30, 0.35);
+            strokeBoth(pa * (light ? 0.6 : 0.38), light ? 3 : 3.6, Math.min(0.98, pa * (light ? 1.9 : 1.25)), light ? 1.3 : 1.1, 0);
             var st = time * 0.85 + a * 0.37; st -= Math.floor(st);
             var sp = along(ppts, st);
             spark(sp[0], sp[1], 1.9, Math.min(1, pa * 1.9) * Math.sin(Math.PI * st));
           }
         }
+      }
+
+      // Links between apps. Nearest first, and each app keeps only a few, so
+      // the web reads as clean connections and not a tangle. A selected app is
+      // allowed more, and reaches further.
+      var pairs = [];
+      for (a = 0; a < items.length; a++) {
+        A = items[a];
         if (A.op < 0.04) continue;
-
-        // Filaments between nearby apps: brighter the closer they get
-        for (var b = a + 1; b < items.length; b++) {
-          var B = items[b];
+        for (b = a + 1; b < items.length; b++) {
+          B = items[b];
           if (B.op < 0.04) continue;
-          var dx = A.fx - B.fx, dy = A.fy - B.fy;
-          var d2 = dx * dx + dy * dy;
-          if (d2 > TH * TH) continue;
-          var dist = Math.sqrt(d2), closeness = 1 - dist / TH;
-          var alpha = Math.pow(closeness, 1.35) * 0.85 * Math.min(A.op, B.op) * fm * hum;
-          if (alpha < 0.02) continue;
-          var carries = (a * 7 + b * 13) % 4 === 0;   // one link in four carries a travelling spark
-          var tpts = filament(A.fx, A.fy, B.fx, B.fy, a * 3.1 + b * 0.73, Math.min(9, dist * 0.07), 22, carries);
-          lctx.strokeStyle = 'rgba(' + halo + ', ' + (alpha * (light ? 0.55 : 0.42)).toFixed(3) + ')';
-          lctx.lineWidth = (light ? 2.2 : 2.6) + closeness * 1.6;
-          lctx.stroke();
-          lctx.strokeStyle = 'rgba(255, 255, 255, ' + Math.min(0.95, alpha * (light ? 2 : 1.35)).toFixed(3) + ')';
-          lctx.lineWidth = (light ? 1 : 0.8) + closeness * 0.6;
-          lctx.stroke();
-          if (carries) {
-            var tt = time * 0.3 + a * 0.19 + b * 0.07; tt -= Math.floor(tt);
-            var tp = along(tpts, tt);
-            spark(tp[0], tp[1], 1.4, Math.min(1, alpha * 2.4) * Math.sin(Math.PI * tt));
-          }
+          var dx = A.fx - B.fx, dy = A.fy - B.fy, d2 = dx * dx + dy * dy, hp = A.hot > B.hot ? A.hot : B.hot;
+          var reach = TH + (TH_HOT - TH) * hp;
+          if (d2 > reach * reach) continue;
+          pairs.push([Math.sqrt(d2), a, b, hp, reach]);
         }
+      }
+      pairs.sort(function (m, q) { return m[0] - q[0]; });
+      var deg = [], dim = 1 - 0.6 * anyHot;
+      for (var pi2 = 0; pi2 < pairs.length; pi2++) {
+        var P = pairs[pi2], dist = P[0], hot = P[3];
+        a = P[1]; b = P[2]; A = items[a]; B = items[b];
+        var cap = hot > 0.02 ? 7 : 3;
+        if ((deg[a] || 0) >= (A.hot > 0.02 ? 7 : cap) || (deg[b] || 0) >= (B.hot > 0.02 ? 7 : cap)) continue;
+        if (dist < A.rr + B.rr + 10) continue;   // touching or overlapping: nothing to draw between them
+        deg[a] = (deg[a] || 0) + 1; deg[b] = (deg[b] || 0) + 1;
+        var closeness = 1 - dist / P[4], mop = Math.min(A.op, B.op);
+        var idle = dist < TH ? Math.pow(1 - dist / TH, 1.35) * 0.85 * mop * dim : 0;
+        var lit = (0.6 + 0.4 * closeness) * Math.min(1, mop * 2.2);
+        var alpha = (idle + (lit - idle) * hot) * fm * hum;
+        if (alpha < 0.02) continue;
+        var ux = (B.fx - A.fx) / dist, uy = (B.fy - A.fy) / dist;
+        var x0 = A.fx + ux * A.rr, y0 = A.fy + uy * A.rr, x1 = B.fx - ux * B.rr, y1 = B.fy - uy * B.rr;
+        var lpts = filament(x0, y0, x1, y1, a * 3.1 + b * 0.73, Math.min(8, dist * 0.06), 24, hot);
+        strokeBoth(alpha * (light ? 0.55 : 0.42), (light ? 2.2 : 2.6) + closeness * 1.4 + hot * 2.2,
+                   Math.min(0.98, alpha * (light ? 2 : 1.35)), (light ? 1 : 0.8) + closeness * 0.5 + hot * 0.8, hot * 10);
+        if (hot > 0.05) {
+          // charge runs along the link INTO the selected app
+          var toA = A.hot >= B.hot;
+          for (var sk = 0; sk < 2; sk++) {
+            var ht = time * 1.25 + a * 0.19 + b * 0.07 + sk * 0.5; ht -= Math.floor(ht);
+            var hp2 = along(lpts, toA ? 1 - ht : ht);
+            spark(hp2[0], hp2[1], 1.5 + hot * 0.7, hot * Math.sin(Math.PI * ht));
+          }
+        } else if ((a * 7 + b * 13) % 4 === 0) {   // idle: one link in four carries a slow spark
+          var tt = time * 0.3 + a * 0.19 + b * 0.07; tt -= Math.floor(tt);
+          var tp = along(lpts, tt);
+          spark(tp[0], tp[1], 1.4, Math.min(1, alpha * 2.4) * Math.sin(Math.PI * tt));
+        }
+      }
 
+      // The selected app itself: a soft pool of light behind it and a ring of
+      // charge crawling round it.
+      if (anyHot > 0.02) {
+        for (a = 0; a < items.length; a++) {
+          A = items[a];
+          if (A.hot < 0.02) continue;
+          var hr = A.rr / 0.86, pool = lctx.createRadialGradient(A.fx, A.fy, hr * 0.5, A.fx, A.fy, hr * 2.5);
+          pool.addColorStop(0, 'rgba(' + halo + ', ' + (A.hot * (light ? 0.34 : 0.42)).toFixed(3) + ')');
+          pool.addColorStop(0.55, 'rgba(78, 216, 194, ' + (A.hot * 0.12).toFixed(3) + ')');
+          pool.addColorStop(1, 'rgba(78, 216, 194, 0)');
+          lctx.fillStyle = pool;
+          lctx.beginPath(); lctx.arc(A.fx, A.fy, hr * 2.5, 0, 6.2832); lctx.fill();
+          var rr0 = hr * 1.42, RN = 34;
+          lctx.beginPath();
+          for (var rk = 0; rk <= RN; rk++) {
+            var ra = rk / RN * 6.2832, rh = Math.sin((rk % RN) * 91.7 + hold * 12.9898 + a) * 43758.5453;
+            var rj = rr0 + 2.2 * Math.sin(ra * 3 + time * 2.4 + a) + 3.4 * (rh - Math.floor(rh) - 0.5);
+            if (rk === 0) lctx.moveTo(A.fx + Math.cos(ra) * rj, A.fy + Math.sin(ra) * rj); else lctx.lineTo(A.fx + Math.cos(ra) * rj, A.fy + Math.sin(ra) * rj);
+          }
+          lctx.closePath();
+          strokeBoth(A.hot * (light ? 0.5 : 0.4), 3.4, A.hot * 0.95, 1.2, 9);
+        }
       }
 
       // Entry point: the orb. The same white light the guide sends out and the
